@@ -42,7 +42,10 @@ Output:`;
  * Parse numbered lines from LLM output into a clean string array.
  */
 function parseLines(text) {
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = text
+    .replace(/[\u2010\u2011\u2012\u2013\u2014]/g, '-') // fancy hyphens break PubMed term matching
+    .replace(/\*\*/g, '')
+    .split('\n').map((l) => l.trim()).filter(Boolean);
   // Prefer the numbered lines the prompt asks for, so a preamble such as
   // "Here are 3 search queries:" is never used as a search query.
   const numbered = lines.filter((l) => /^\d+[.)]\s+/.test(l));

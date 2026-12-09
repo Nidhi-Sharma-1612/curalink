@@ -145,6 +145,18 @@ async function callGroq(systemPrompt, userPrompt) {
  * @param {object}   context      - { disease, patientName, location }
  * @returns {Promise<string>}
  */
+/**
+ * Normalize model-specific formatting quirks so the UI renders consistently:
+ * 【P1】 → [P1], **## Heading** → ## Heading, non-breaking hyphens → '-'.
+ */
+function cleanOutput(text) {
+  return text
+    .replace(/【\s*([PT]\d+)\s*】/g, '[$1]')
+    .replace(/^\s*\*\*\s*(#{1,6}\s+[^*\n]+?)\s*\*\*\s*$/gm, '$1')
+    .replace(/[\u2011\u2010]/g, '-')
+    .replace(/[ \t]+$/gm, '');
+}
+
 async function synthesize(userMessage, publications, trials, history = [], context = {}) {
   const { systemPrompt, userPrompt } = buildPrompts(userMessage, publications, trials, history, context);
 
@@ -152,7 +164,7 @@ async function synthesize(userMessage, publications, trials, history = [], conte
   try {
     const text = await callOllama(systemPrompt, userPrompt);
     console.log('[llm] Response from Ollama');
-    return text;
+    return cleanOutput(text);
   } catch (err) {
     console.warn('[llm] Ollama unavailable:', err.message);
   }
@@ -161,7 +173,7 @@ async function synthesize(userMessage, publications, trials, history = [], conte
   try {
     const text = await callGroq(systemPrompt, userPrompt);
     console.log('[llm] Response from Groq');
-    return text;
+    return cleanOutput(text);
   } catch (err) {
     console.warn('[llm] Groq unavailable:', err.message, err.response?.data?.error?.message || '');
   }
