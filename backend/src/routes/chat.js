@@ -1,6 +1,9 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const { v4: uuidv4 } = require('uuid');
 const router = express.Router();
+
+const dbReady = () => mongoose.connection.readyState === 1;
 
 const Session = require('../models/Session');
 const { expandQuery } = require('../services/queryExpansion');
@@ -30,7 +33,16 @@ router.post('/chat', async (req, res) => {
 
     // ── 1. Load or create session ──────────────────────────────────────────
     const sessionId = incomingSessionId || uuidv4();
-    let session = await Session.findOne({ sessionId });
+    // If the DB is unavailable, answer anyway with an in-memory session
+    // (history just isn't saved) instead of failing the whole request.
+    let session = null;
+    if (dbReady()) {
+      try {
+        session = await Session.findOne({ sessionId });
+      } catch (err) {
+        console.warn('[chat] Session lookup failed, continuing without history:', err.message);
+      }
+    }
 
     if (!session) {
       session = new Session({
@@ -70,25 +82,25 @@ router.post('/chat', async (req, res) => {
     // ── 3. Parallel data retrieval — run ALL 3 expanded queries ───────────
     // Each expanded query fetches independently; results are merged before ranking.
     // This gives a candidate pool of up to 300 publications + 150 trials.
-    const retrievalJobs = expandedQueries.flatMap((q) => [
-      fetchPubMed(q, 100),
-      fetchOpenAlex(q, 100),
-    ]);
+    const pubmedJobs = expandedQueries.map((q) => fetchPubMed(q, 100));
+    const openalexJobs = expandedQueries.map((q) => fetchOpenAlex(q, 100));
     // Clinical trials fetched once per condition (avoid duplicate NCT IDs from same endpoint)
     // Pass effectiveDisease as the condition (disease name) and the query text as the term.
     // When no disease is set, condition is empty and ClinicalTrials uses query.term only.
-    retrievalJobs.push(
+    const trialJobs = [
       fetchClinicalTrials(effectiveDisease, message, effectiveLocation, 50),
       fetchClinicalTrials(effectiveDisease, expandedQueries[0] || message, effectiveLocation, 50),
-    );
+    ];
 
-    const settled = await Promise.allSettled(retrievalJobs);
-    const fulfilled = settled.map((r) => (r.status === 'fulfilled' ? r.value : []));
-
-    // fulfilled layout: [pm0, oa0, pm1, oa1, pm2, oa2, trials0, trials1]
-    const pubmed  = [...fulfilled[0], ...fulfilled[2], ...fulfilled[4]];
-    const openalex = [...fulfilled[1], ...fulfilled[3], ...fulfilled[5]];
-    const trials   = [...fulfilled[6], ...fulfilled[7]];
+    // Group results by source rather than by array position, so the merge stays
+    // correct however many expanded queries come back.
+    const settleAll = async (jobs) =>
+      (await Promise.allSettled(jobs)).flatMap((r) => (r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []));
+    const [pubmed, openalex, trials] = await Promise.all([
+      settleAll(pubmedJobs),
+      settleAll(openalexJobs),
+      settleAll(trialJobs),
+    ]);
 
     console.log(`[chat] Retrieved: PubMed=${pubmed.length}, OpenAlex=${openalex.length}, Trials=${trials.length}`);
 
@@ -115,11 +127,20 @@ router.post('/chat', async (req, res) => {
       content: responseText,
       research: { publications: topPublications, trials: topTrials },
     });
-    await session.save();
+    let historySaved = false;
+    if (dbReady()) {
+      try {
+        await session.save();
+        historySaved = true;
+      } catch (err) {
+        console.warn('[chat] Could not save session:', err.message);
+      }
+    }
 
     // ── 7. Respond ─────────────────────────────────────────────────────────
     res.json({
       sessionId,
+      historySaved,
       message: responseText,
       research: {
         publications: topPublications,
@@ -143,6 +164,7 @@ router.post('/chat', async (req, res) => {
  * Returns full conversation history for a session.
  */
 router.get('/sessions/:sessionId', async (req, res) => {
+  if (!dbReady()) return res.status(503).json({ error: 'History is temporarily unavailable' });
   try {
     const session = await Session.findOne({ sessionId: req.params.sessionId });
     if (!session) return res.status(404).json({ error: 'Session not found' });
@@ -157,6 +179,7 @@ router.get('/sessions/:sessionId', async (req, res) => {
  * Clears a session (start fresh).
  */
 router.delete('/sessions/:sessionId', async (req, res) => {
+  if (!dbReady()) return res.status(503).json({ error: 'History is temporarily unavailable' });
   try {
     await Session.deleteOne({ sessionId: req.params.sessionId });
     res.json({ success: true });

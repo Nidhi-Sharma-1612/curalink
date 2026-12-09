@@ -55,7 +55,9 @@ function rankTrials(trials, queryTerms, topN = 6, primaryDisease = '') {
   });
 
   // Boost recruiting / active trials
-  const statusBoost = { RECRUITING: 0.2, 'ACTIVE, NOT RECRUITING': 0.1, COMPLETED: 0.05 };
+  // ClinicalTrials.gov v2 returns enum values like ACTIVE_NOT_RECRUITING;
+  // normalise separators so both that and the older "ACTIVE, NOT RECRUITING" match.
+  const statusBoost = { RECRUITING: 0.2, ACTIVE_NOT_RECRUITING: 0.1, COMPLETED: 0.05 };
 
   const scored = unique.map((t) => {
     const titleText = t.title.toLowerCase();
@@ -71,7 +73,8 @@ function rankTrials(trials, queryTerms, topN = 6, primaryDisease = '') {
       ? (titleRel * 3 + bodyRel) / 4
       : bodyRel * 0.25;
 
-    const boost = statusBoost[(t.status || '').toUpperCase()] || 0;
+    const statusKey = (t.status || '').toUpperCase().replace(/[^A-Z]+/g, '_');
+    const boost = statusBoost[statusKey] || 0;
 
     // If the trial has conditions populated, check relevance to the query disease.
     // - With a primaryDisease: require all disease words to appear in conditions.

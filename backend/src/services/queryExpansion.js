@@ -42,10 +42,13 @@ Output:`;
  * Parse numbered lines from LLM output into a clean string array.
  */
 function parseLines(text) {
-  return text
-    .split('\n')
-    .map((l) => l.replace(/^\d+\.\s*/, '').trim())
-    .filter((l) => l.length > 5);
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  // Prefer the numbered lines the prompt asks for, so a preamble such as
+  // "Here are 3 search queries:" is never used as a search query.
+  const numbered = lines.filter((l) => /^\d+[.)]\s+/.test(l));
+  return (numbered.length > 0 ? numbered : lines)
+    .map((l) => l.replace(/^\d+[.)]\s*/, '').replace(/^["']|["']$/g, '').trim())
+    .filter((l) => l.length > 5 && !/:$/.test(l));
 }
 
 /**
@@ -64,8 +67,10 @@ function keywordFallback(query, disease) {
   const keyQuery = keywords.join(' ') || query;
   const d = disease || '';
 
+  // Avoid "lung cancer treatments lung cancer" when the query already names the disease.
+  const mentionsDisease = d && keyQuery.includes(d.toLowerCase());
   return [
-    d ? `${d} ${keyQuery}`.trim() : keyQuery,
+    d && !mentionsDisease ? `${d} ${keyQuery}`.trim() : keyQuery,
     d ? `${d} treatment therapy` : `${keyQuery} treatment therapy`,
     d ? `${d} clinical trials` : `${keyQuery} clinical trials`,
   ];

@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import ChatWindow from './components/ChatWindow';
 import InputPanel from './components/InputPanel';
-import { sendMessage, getSession, clearSession } from './services/api';
+import { sendMessage, getSession, clearSession, describeError } from './services/api';
 import './index.css';
 
 const SESSION_KEY = 'curalink_session_id';
@@ -57,8 +57,11 @@ export default function App() {
         research: data.research,
       };
       setMessages((prev) => [...prev, assistantMsg]);
+      if (data.historySaved === false) {
+        setError('Answer ready, but conversation history could not be saved right now.');
+      }
     } catch (err) {
-      setError(err?.response?.data?.error || err.message || 'Something went wrong');
+      setError(describeError(err));
       // Remove the optimistic user message on failure
       setMessages((prev) => prev.slice(0, -1));
     } finally {

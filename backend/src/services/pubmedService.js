@@ -12,6 +12,27 @@ const NCBI_BASE_PARAMS = {
   ...(process.env.NCBI_API_KEY ? { api_key: process.env.NCBI_API_KEY } : {}),
 };
 
+// Without an API key NCBI allows 3 requests/second; Curalink sends several in
+// parallel (esearch + efetch per expanded query), so some got HTTP 429 and their
+// results were silently dropped. Space requests out and retry 429s with backoff.
+const MIN_GAP_MS = process.env.NCBI_API_KEY ? 110 : 350;
+let nextSlot = 0;
+async function ncbiGet(url, config, attempt = 0) {
+  const now = Date.now();
+  const wait = Math.max(0, nextSlot - now);
+  nextSlot = Math.max(now, nextSlot) + MIN_GAP_MS;
+  if (wait) await new Promise((r) => setTimeout(r, wait));
+  try {
+    return await axios.get(url, config);
+  } catch (err) {
+    if (err.response?.status === 429 && attempt < 3) {
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+      return ncbiGet(url, config, attempt + 1);
+    }
+    throw err;
+  }
+}
+
 /**
  * Fetches up to `limit` PubMed articles for a given query.
  * Performs esearch (get IDs) then efetch (get full XML).
@@ -23,7 +44,7 @@ const NCBI_BASE_PARAMS = {
 async function fetchPubMed(query, limit = 100) {
   try {
     // Step 1 — get IDs
-    const searchRes = await axios.get(ESEARCH, {
+    const searchRes = await ncbiGet(ESEARCH, {
       params: {
         ...NCBI_BASE_PARAMS,
         db: 'pubmed',
@@ -40,7 +61,7 @@ async function fetchPubMed(query, limit = 100) {
 
     // Step 2 — fetch details (batch in groups of 100)
     const batchIds = ids.slice(0, 100).join(',');
-    const fetchRes = await axios.get(EFETCH, {
+    const fetchRes = await ncbiGet(EFETCH, {
       params: { ...NCBI_BASE_PARAMS, db: 'pubmed', id: batchIds, retmode: 'xml' },
       timeout: 40000,
     });
