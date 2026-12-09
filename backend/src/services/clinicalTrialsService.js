@@ -15,7 +15,8 @@ const STOPWORDS = new Set((
   'a an and are as at be by can could do does for from how i in is it latest me my new newest ' +
   'of on or recent should tell that the their there these this to treatment treatments therapy ' +
   'therapies trial trials clinical study studies what when where which who why with versus vs ' +
-  'about any best current emerging novel options patients patient research'
+  'about any best current emerging novel options patients patient research ' +
+  'help helps work works effective good cure cures used use using way ways get'
 ).split(' '));
 
 /**

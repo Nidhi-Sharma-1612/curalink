@@ -9,7 +9,7 @@ const Session = require('../models/Session');
 const { expandQuery } = require('../services/queryExpansion');
 const { fetchPubMed } = require('../services/pubmedService');
 const { fetchOpenAlex } = require('../services/openalexService');
-const { fetchClinicalTrials } = require('../services/clinicalTrialsService');
+const { fetchClinicalTrials, toTrialTerm } = require('../services/clinicalTrialsService');
 const { rankPublications, rankTrials } = require('../services/rankingService');
 const { synthesize } = require('../services/llmService');
 
@@ -82,7 +82,16 @@ router.post('/chat', async (req, res) => {
     // ── 3. Parallel data retrieval — run ALL 3 expanded queries ───────────
     // Each expanded query fetches independently; results are merged before ranking.
     // This gives a candidate pool of up to 300 publications + 150 trials.
-    const pubmedJobs = expandedQueries.map((q) => fetchPubMed(q, 100));
+    // Long LLM-expanded queries are precise but low-recall (PubMed ANDs every term),
+    // so add a short baseline search: condition AND the message's key words.
+    const keyTerms = toTrialTerm(message, effectiveDisease);
+    const baselineQuery = effectiveDisease
+      ? (keyTerms ? `(${effectiveDisease}) AND (${keyTerms})` : effectiveDisease)
+      : null;
+    const pubmedJobs = [
+      ...expandedQueries.map((q) => fetchPubMed(q, 100)),
+      ...(baselineQuery ? [fetchPubMed(baselineQuery, 100)] : []),
+    ];
     const openalexJobs = expandedQueries.map((q) => fetchOpenAlex(q, 100));
     // Clinical trials fetched once per condition (avoid duplicate NCT IDs from same endpoint)
     // Pass effectiveDisease as the condition (disease name) and the query text as the term.
