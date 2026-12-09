@@ -3,7 +3,7 @@ const axios = require('axios');
 const OLLAMA_URL  = process.env.OLLAMA_URL  || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3';
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
-const GROQ_MODEL   = process.env.GROQ_MODEL   || 'llama-3.3-70b-versatile';
+const GROQ_MODEL   = process.env.GROQ_MODEL   || 'openai/gpt-oss-120b';
 
 /**
  * Build the expansion prompt including recent conversation history so
@@ -115,8 +115,9 @@ async function expandQuery(query, disease = '', location = '', history = []) {
         {
           model: GROQ_MODEL,
           messages: [{ role: 'user', content: prompt }],
-          max_tokens: 200,
+          max_tokens: 1000,
           temperature: 0.3,
+          ...(/gpt-oss/i.test(GROQ_MODEL) ? { reasoning_effort: 'low', include_reasoning: false } : {}),
         },
         {
           headers: { Authorization: `Bearer ${GROQ_API_KEY}`, 'Content-Type': 'application/json' },
@@ -132,7 +133,7 @@ async function expandQuery(query, disease = '', location = '', history = []) {
         return expanded;
       }
     } catch (err) {
-      console.warn('[queryExpansion] Groq unavailable:', err.message);
+      console.warn('[queryExpansion] Groq unavailable:', err.message, err.response?.data?.error?.message || '');
     }
   }
 

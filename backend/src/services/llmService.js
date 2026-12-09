@@ -4,7 +4,7 @@ const OLLAMA_URL  = process.env.OLLAMA_URL  || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3';
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
-const GROQ_MODEL   = process.env.GROQ_MODEL   || 'llama-3.3-70b-versatile';
+const GROQ_MODEL   = process.env.GROQ_MODEL   || 'openai/gpt-oss-120b';
 
 /**
  * Builds the shared system + user prompts used by all LLM backends.
@@ -97,6 +97,11 @@ async function callOllama(systemPrompt, userPrompt) {
   return text;
 }
 
+// GPT-OSS models reason before answering; keep reasoning short and out of the content.
+function reasoningParams(model) {
+  return /gpt-oss/i.test(model) ? { reasoning_effort: 'low', include_reasoning: false } : {};
+}
+
 /**
  * Tier 2: Groq (free, fast, OpenAI-compatible — Llama 3).
  */
@@ -111,8 +116,9 @@ async function callGroq(systemPrompt, userPrompt) {
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      max_tokens: 1200,
+      max_tokens: 4000,
       temperature: 0.2,
+      ...reasoningParams(GROQ_MODEL),
     },
     {
       headers: {
@@ -157,7 +163,7 @@ async function synthesize(userMessage, publications, trials, history = [], conte
     console.log('[llm] Response from Groq');
     return text;
   } catch (err) {
-    console.warn('[llm] Groq unavailable:', err.message);
+    console.warn('[llm] Groq unavailable:', err.message, err.response?.data?.error?.message || '');
   }
 
   // ── Tier 3: Static fallback ────────────────────────────────────────────────
