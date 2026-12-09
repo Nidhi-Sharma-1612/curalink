@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import ResearchCard from './ResearchCard';
 import TrialCard from './TrialCard';
 
@@ -42,7 +43,11 @@ export default function MessageBubble({ message }) {
       }}>
         <div className="prose" style={{ fontSize: '0.87rem' }}>
           <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
             components={{
+              table: ({ children }) => (
+                <div style={{ overflowX: 'auto', margin: '8px 0' }}><table>{children}</table></div>
+              ),
               a: ({ href, children }) => (
                 <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
               ),

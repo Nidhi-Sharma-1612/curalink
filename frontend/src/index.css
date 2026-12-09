@@ -40,6 +40,9 @@ body {
 .prose p  { margin-bottom: 0.45rem; }
 .prose ul  { padding-left: 1.1rem; margin-bottom: 0.45rem; }
 .prose li  { margin-bottom: 0.18rem; }
+.prose table { border-collapse: collapse; font-size: 0.78rem; width: 100%; }
+.prose th, .prose td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+.prose th { background: var(--surface2); }
 .prose a  { color: var(--accent); text-decoration: none; }
 .prose a:hover { text-decoration: underline; }
 .prose strong { color: var(--text); font-weight: 600; }

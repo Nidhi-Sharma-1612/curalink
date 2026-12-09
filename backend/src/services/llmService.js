@@ -70,7 +70,8 @@ Based on the above research, provide a comprehensive, structured response with t
 (Brief summary of relevant trials with status and [T1], [T2] references — skip if none relevant)
 
 ## Source Attribution
-(List each cited publication/trial: Title | Authors | Year | Source | URL | Key finding)
+(A bullet list, one line per cited source, in this format — no tables:
+- [P1] *Title* — First author et al., Year, Source. [Link](URL) — key finding in one short sentence)
 
 ## Disclaimer
 (One line: for informational purposes only, not medical advice)`;
