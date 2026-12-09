@@ -11,6 +11,29 @@ const BASE = 'https://clinicaltrials.gov/api/v2/studies';
  * @param {number} limit      - max results (default 50)
  * @returns {Promise<object[]>}
  */
+const STOPWORDS = new Set((
+  'a an and are as at be by can could do does for from how i in is it latest me my new newest ' +
+  'of on or recent should tell that the their there these this to treatment treatments therapy ' +
+  'therapies trial trials clinical study studies what when where which who why with versus vs ' +
+  'about any best current emerging novel options patients patient research'
+).split(' '));
+
+/**
+ * ClinicalTrials.gov's query.term ANDs every word, so a full sentence or a long
+ * LLM-expanded query matches almost nothing. Reduce it to distinctive keywords
+ * (minus the condition, already in query.cond) joined with OR.
+ */
+function toTrialTerm(query, condition = '') {
+  const condWords = new Set(condition.toLowerCase().split(/\W+/));
+  const words = query
+    .toLowerCase()
+    .replace(/[\u2010-\u2014]/g, '-')
+    .split(/[^a-z0-9-]+/)
+    .filter((w) => w.length > 2 && !STOPWORDS.has(w) && !condWords.has(w) && !/^\d+(-\d+)?$/.test(w));
+  const unique = [...new Set(words)].slice(0, 6);
+  return unique.join(' OR ');
+}
+
 async function fetchClinicalTrials(condition, query = '', location = '', limit = 50) {
   try {
     const params = {
@@ -23,8 +46,9 @@ async function fetchClinicalTrials(condition, query = '', location = '', limit =
     if (condition) {
       params['query.cond'] = condition;
     }
-    if (query) {
-      params['query.term'] = query;
+    const term = condition ? toTrialTerm(query, condition) : query;
+    if (term) {
+      params['query.term'] = term;
     }
     if (!condition && !query) return [];
 
@@ -80,4 +104,4 @@ async function fetchClinicalTrials(condition, query = '', location = '', limit =
   }
 }
 
-module.exports = { fetchClinicalTrials };
+module.exports = { fetchClinicalTrials, toTrialTerm };

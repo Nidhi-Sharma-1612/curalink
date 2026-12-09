@@ -90,6 +90,7 @@ router.post('/chat', async (req, res) => {
     const trialJobs = [
       fetchClinicalTrials(effectiveDisease, message, effectiveLocation, 50),
       fetchClinicalTrials(effectiveDisease, expandedQueries[0] || message, effectiveLocation, 50),
+      ...(effectiveDisease ? [fetchClinicalTrials(effectiveDisease, '', effectiveLocation, 50)] : []),
     ];
 
     // Group results by source rather than by array position, so the merge stays
